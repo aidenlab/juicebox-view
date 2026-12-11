@@ -147,3 +147,35 @@ describe('the Juicebox Panel Controls across the Room', () => {
     }
   })
 })
+
+describe('unload_map empties the Panel and leaves it open', () => {
+  /** The Panels as list_panels reports them. */
+  async function panels() {
+    const reply = await callTool(mcpSession, 'list_panels')
+    expect(reply.isError, reply.text).toBe(false)
+    return JSON.parse(reply.text.slice(0, reply.text.lastIndexOf(']') + 1))
+  }
+
+  it('the model unloads the only map: the Panel stays, with no map', async () => {
+    const unloaded = await callTool(mcpSession, 'unload_map')
+    expectAcked(unloaded)
+    expect(unloaded.text).toContain('unloaded ENCFF555ISR from panel 1')
+
+    expect(await panels()).toEqual([expect.objectContaining({ panel: 1, map: null, tracks: 0, locus: null })])
+    expect(await page.locator('.hic-root').count()).toBe(1)
+  })
+
+  it('a Panel with no map has nothing to unload, and that is not an error', async () => {
+    const again = await callTool(mcpSession, 'unload_map')
+    expectAcked(again)
+    expect(again.text).toContain('panel 1 has no map; nothing to unload')
+  })
+
+  it('a map loads into the emptied Panel as into a fresh one', async () => {
+    expectAcked(await callTool(mcpSession, 'load_map', { url: MAP_URL, name: 'ENCFF555ISR', locus: 'chr8:127,000,001-129,000,000' }))
+
+    expect(await panels()).toEqual([expect.objectContaining({ panel: 1, map: 'ENCFF555ISR' })])
+    const locus = page.locator('.hic-chromosome-goto-container input')
+    await expect.poll(() => locus.inputValue()).toBe('chr8:127,000,001-129,000,000 chr8:127,000,001-129,000,000')
+  })
+})
